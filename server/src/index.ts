@@ -2,6 +2,7 @@
 // 部署模型：单租户，一个 Worker = 一家网吧。配置走 secrets / 环境变量。
 
 import { CONSOLE_HTML } from './console';
+import { recordCashTopup } from './cash-topup';
 import { doFetch, doStub, endRental, ensureComputer, err, getDefaultPricing, getSetting, getShiftStart, getShopName, getUserByUsername, hashPassword, json, makeAdminToken, markTopupPaid, nowIso, pricePerHour, shanghaiDate, shiftAgg, verifyAdminToken, type Env } from './lib';
 import { createNativeOrder, generateOutTradeNo, notifyFailXml, notifySuccessXml, parseXml, queryOrderTradeState, verifyNotifySign } from './wechat';
 
@@ -284,6 +285,21 @@ export default {
       ).all();
       return json({ ok: true, members: rows.results });
     }
+
+    // POST /api/admin/topup {id, amountCents}：现金充值；余额与流水必须原子提交。
+    if (path === '/api/admin/topup' && request.method === 'POST') {
+      const b = await readJson(request);
+      const userId = Number(b.id ?? 0);
+      const amountCents = Number(b.amountCents);
+      if (!Number.isSafeInteger(userId) || userId <= 0) return err('会员 ID 无效');
+      if (!Number.isSafeInteger(amountCents) || amountCents <= 0) {
+        return err('充值金额必须是大于 0 的整数分');
+      }
+      const recorded = await recordCashTopup(env, userId, amountCents);
+      if (!recorded) return err('会员不存在', 404);
+      return json({ ok: true });
+    }
+
     if (path === '/api/admin/members' && request.method === 'POST') {
       const b = await readJson(request);
       const id = Number(b.id ?? 0);

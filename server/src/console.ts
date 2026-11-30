@@ -240,15 +240,23 @@ function addMember(){
     .then(function(){ document.getElementById('mMsg').textContent='已新建'; document.getElementById('mMsg').className='ok'; loadMembers(); })
     .catch(function(e){ document.getElementById('mMsg').textContent=e.message; document.getElementById('mMsg').className='err'; });
 }
+function yuanToFen(value){
+  var text = String(value).trim();
+  var match = /^(\d+)(?:\.(\d{1,2}))?$/.exec(text);
+  if(!match) throw new Error('金额格式无效，请输入大于 0 的金额，最多两位小数');
+  var cents = Number(match[1]) * 100 + Number((match[2] || '').padEnd(2, '0'));
+  if(!Number.isSafeInteger(cents) || cents <= 0) throw new Error('金额必须大于 0，且不能超过安全转换范围');
+  return cents;
+}
 function topupMember(id){
-  var v = prompt('给会员 #' + id + ' 充值多少分？（100 分 = 1 元）');
+  var v = prompt('给会员 #' + id + ' 充值多少元？（最多两位小数）');
   if(v==null) return;
-  // 读当前余额再累加
-  api('/api/admin/members').then(function(j){
-    var m = j.members.find(function(x){ return x.id===id; });
-    if(!m) return;
-    return api('/api/admin/members', {method:'POST', body: JSON.stringify({id: id, balanceCents: m.balance_cents + Number(v)})});
-  }).then(function(){ loadMembers(); }).catch(function(e){ alert(e.message); });
+  var amountCents;
+  try { amountCents = yuanToFen(v); }
+  catch(e){ alert(e.message); return; }
+  api('/api/admin/topup', {method:'POST', body: JSON.stringify({id: id, amountCents: amountCents})})
+    .then(function(){ loadMembers(); loadTopups(); })
+    .catch(function(e){ alert(e.message); });
 }
 function setType(id){
   var t = prompt('新类型（member / vip）：', 'vip');
